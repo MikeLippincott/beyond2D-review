@@ -221,3 +221,4 @@ __marimo__/
 /.uvr/library/
 /.uvr/activate*
 1.throughput/results/*
+.Rprofile
