@@ -2,13 +2,388 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>High-content imaging search space</title>
-<!-- Used only when Pages builds from the branch root: it sends visitors to the search space page.
-     With the "GitHub Actions" source, the workflow publishes 2.search_space/ itself as the site root. -->
-<meta http-equiv="refresh" content="0; url=2.search_space/">
-<link rel="canonical" href="2.search_space/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HCI search space: timepoints, z slices and samples</title>
+<style>
+:root{--bg:#fff;--fg:#1c1c1e;--mut:#6b6b70;--grid:#e3e3e6;--card:#f7f7f8;--bad:#f1f1f3;--acc:#0072B2}
+@media (prefers-color-scheme:dark){:root{--bg:#161618;--fg:#ececee;--mut:#9a9aa0;--grid:#333338;--card:#1f1f22;--bad:#26262a;--acc:#56B4E9}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:1100px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:1.6rem;margin:0 0 4px}h2{font-size:1.1rem;margin:0 0 2px}
+p.sub,.note{color:var(--mut);margin:4px 0 12px;font-size:.9rem}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;background:var(--card);border-radius:10px;padding:16px;margin:16px 0}
+label{display:flex;flex-direction:column;font-size:.8rem;color:var(--mut);gap:2px}
+label b{color:var(--fg);font-weight:600;font-size:.9rem}
+input[type=range]{width:100%}
+input[type=number],select{font:inherit;padding:4px 6px;border:1px solid var(--grid);border-radius:6px;background:var(--bg);color:var(--fg);width:100%}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:20px}
+.stat{background:var(--card);border-radius:10px;padding:10px 12px}
+.stat span{display:block;font-size:.75rem;color:var(--mut)}.stat strong{font-size:1.15rem}
+.stat.warn strong{color:#D55E00}
+section.chart{margin:28px 0}
+svg{width:100%;height:auto;display:block;overflow:visible}
+svg text{fill:var(--fg);font:22px system-ui,sans-serif}#c5 svg text{font-size:21px}svg .mut{fill:var(--mut)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:1rem;color:var(--mut);margin-top:4px}
+.legend i{display:inline-block;width:18px;height:3px;margin-right:5px;vertical-align:middle;border-radius:2px}
+#tip{position:fixed;pointer-events:none;background:var(--fg);color:var(--bg);padding:6px 9px;border-radius:6px;font-size:.8rem;display:none;z-index:9;max-width:260px}
+#c5.grid5{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 18px}
+#c5 h3{font-size:1.15rem;margin:0 0 2px}#c5 .note{margin:2px 0 0;font-size:1rem}
+.legend .ramp{display:inline-block;width:160px;height:14px;margin:0;border-radius:3px;background:linear-gradient(90deg,color-mix(in srgb,var(--acc) 12%,var(--bg)),var(--acc))}
+.legend .sw{width:18px;height:14px;border-radius:3px;margin-right:6px;vertical-align:middle;display:inline-block}
+.sw.dash{background:color-mix(in srgb,var(--acc) 55%,var(--bg));border:1.5px dashed var(--mut)}.sw.grey{background:var(--bad);border:1px solid var(--grid)}
+.legend b{color:var(--fg);font-weight:600}
+footer{color:var(--mut);font-size:.85rem;border-top:1px solid var(--grid);padding-top:12px;margin-top:40px}
+code{background:var(--card);padding:1px 4px;border-radius:4px}
+</style>
 </head>
 <body>
-<p><a href="2.search_space/">High-content imaging search space</a></p>
+<main>
+<h1>High-content imaging search space</h1>
+<p class="sub">Assumes a confocal imaging system.</p>
+
+<div class="controls" id="controls"></div>
+<div class="stats" id="stats"></div>
+
+<section class="chart">
+<h2>1. Timepoints achievable: z slices vs <span id="h1mode">samples</span></h2>
+<p class="note" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Compare z slices against
+<select id="heatmode" style="width:auto"><option value="samples">samples (at the chosen interval)</option><option value="interval">interval (at the chosen sample count)</option></select></p>
+<p class="note">Each cell is the number of timepoints acquired in the chosen acquisition total time. Solid cells keep to their interval. Dashed outline = a pass is longer than the interval, so the scope images back-to-back and timepoints drop. Grey = not possible: one pass or the interval is longer than the whole acquisition. Hover for images and data volume.</p>
+<div id="c1"></div><div class="legend" id="l1"></div>
+</section>
+
+<section class="chart">
+<h2>2. Drugs and data screened</h2>
+<p class="note">Drugs in the scope time budget, and data per plate (images × image size for one plate, all z planes and timepoints), for 2D, 3D, 2DT and 4D while one parameter is swept and the rest stay at their current values. 2D and 3D image plates until the budget runs out. 2DT and 4D hold the scope for a whole acquisition per plate, so drugs = (budget ÷ acquisition total time) plates × ⌊wells ÷ replicates⌋: shorter acquisitions fit more plates, and a plate screens 102 drugs at 308 wells and 3 replicates whatever the z slices. If a pass is longer than the interval or total time the scope images back-to-back, which only lowers the timepoints. Drugs are plates × ⌊wells ÷ replicates⌋, with replicates on the same plate. The dashed vertical line is the current setting. Hover for values.</p>
+<div class="legend" id="l5" style="margin-bottom:8px"></div>
+<div id="c5" class="grid5"></div>
+</section>
+
+<footer>
+Time per FOV = (Σ channel exposures + stage move + z steps × z move) ÷ 1000. Pass = samples × time per FOV. Cycle = max(interval, pass). Timepoints = ⌊(total − pass) ÷ cycle⌋ + 1. Data volume uses binary units (1 TB = 1024⁴ B).
+</footer>
+</main>
+<div id="tip"></div>
+
+<script>
+// ---------- calculations (port of module 1) ----------
+const T = {ms:.001, s:1, min:60, h:3600};
+const tc = (v,a,b)=>v*T[a]/T[b];
+function throughput(p){ // p: samples, exposures(ms), move, zmove, z, interval(s), total(s)
+  const perFov = (p.expSum + p.move + p.z*p.zmove)/1000;
+  const pass = p.samples*perFov;
+  let cycle = pass, valid = true, tp = 1;
+  if (p.interval>0){ valid = pass<=p.interval && (p.total<=0 || p.interval<=p.total); cycle = Math.max(p.interval,pass); }
+  if (p.interval>1 && p.total>1) tp = Math.max(1, Math.floor((p.total-pass)/cycle)+1);
+  return {perFov, pass, cycle, valid, tp, images: p.samples*tp*p.z*p.channels, duty: pass/cycle};
+}
+const fmtT = s => s<1?(s*1000).toFixed(0)+' ms': s<60?s.toFixed(1)+' s': s<3600?(s/60).toFixed(1)+' min': s<172800?(s/3600).toFixed(1)+' h':(s/86400).toFixed(1)+' d';
+const fmtN = n => n>=1e9?(n/1e9).toFixed(1)+'B':n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e4?(n/1e3).toFixed(0)+'k':n>=1e3?(n/1e3).toFixed(1)+'k':String(Math.round(n));
+const fmtB = b => {const u=['B','KB','MB','GB','TB','PB'];let i=0;while(b>=1024&&i<5){b/=1024;i++}return b.toFixed(b<10?2:1)+' '+u[i]};
+
+// ---------- controls ----------
+const defs = [
+ {k:'reps',l:'Well replicates per drug',v:3,min:1,max:24,step:1,t:'num'},
+ {k:'fovs',l:'FOVs per well',v:16,min:1,max:100,step:1,t:'num'},
+ {k:'channels',l:'Channels',v:5,min:1,max:8,step:1,t:'num'},
+ {k:'exp',l:'Average exposure per channel (ms)',v:100,min:1,max:5000,step:1,t:'num'},
+ {k:'move',l:'Stage move per FOV (ms)',v:350,min:0,max:5000,step:10,t:'num'},
+ {k:'zmove',l:'Z move per step (ms)',v:30,min:0,max:1000,step:1,t:'num'},
+ {k:'intv',l:'Interval (min)',v:90,min:1,max:1440,step:1,t:'range'},
+ {k:'total',l:'Acquisition total time',v:24,min:1,max:240,step:1,t:'range'},
+ {k:'budget',l:'Scope time budget (chart 2)',v:30,min:1,max:100,step:1,t:'range'},
+ {k:'z4',l:'Z slices per FOV (stats and chart 2)',v:5,min:2,max:100,step:1,t:'range'},
+ {k:'img',l:'Image size (px, width = height)',v:2048,min:1,max:20000,step:1,t:'num'},
+ {k:'bin',l:'Binning',v:1,t:'select',opts:[1,2,4,8]},
+ {k:'bits',l:'Bit depth',v:16,min:8,max:32,step:8,t:'num'},
+];
+const S = {}; defs.forEach(d=>S[d.k]=d.v);
+// plate formats as [rows, columns]
+const PLATES = {6:[2,3],12:[3,4],24:[4,6],48:[6,8],96:[8,12],384:[16,24],1536:[32,48]};
+// usable wells: all wells, or only the interior ones when edge wells (outer rows and columns) are excluded
+function usableWells(plate,excludeEdge){
+  const [r,c]=PLATES[plate], all=r*c, inner=Math.max(0,r-2)*Math.max(0,c-2);
+  return excludeEdge && inner>0 ? inner : all;
+}
+S.plate=384; S.excludeEdge=true; S.wells=usableWells(S.plate,S.excludeEdge);
+const ctl = document.getElementById('controls');
+(function(){
+  const lab=document.createElement('label');
+  lab.innerHTML='<span>Plate type</span><select id="plate">'+Object.keys(PLATES).map(p=>`<option value="${p}"${+p===S.plate?' selected':''}>${p}-well</option>`).join('')+'</select>';
+  const lab2=document.createElement('label');
+  lab2.innerHTML='<span>Edge wells</span><span style="flex-direction:row;display:flex;gap:6px;align-items:center;color:var(--fg);font-size:.9rem"><input type="checkbox" id="edge" checked> Exclude edge wells</span><span id="wellinfo"></span>';
+  ctl.append(lab,lab2);
+  const upd=()=>{S.plate=+document.getElementById('plate').value;S.excludeEdge=document.getElementById('edge').checked;S.wells=usableWells(S.plate,S.excludeEdge);draw()};
+  lab.querySelector('select').addEventListener('input',upd);
+  lab2.querySelector('input').addEventListener('input',upd);
+})();
+defs.forEach(d=>{
+  const lab = document.createElement('label');
+  lab.innerHTML = '<span>'+d.l+(d.t==='range'?': <b id="v-'+d.k+'"></b>':'')+'</span>';
+  let inp;
+  if(d.t==='select'){
+    inp=document.createElement('select');
+    inp.innerHTML=d.opts.map(o=>`<option value="${o}"${o===d.v?' selected':''}>${o}×${o}</option>`).join('');
+    inp.addEventListener('input',()=>{S[d.k]=+inp.value;draw()});
+  }else{
+    inp=document.createElement('input');
+    Object.assign(inp,{type:d.t==='range'?'range':'number',min:d.min,max:d.max,step:d.step,value:d.v});
+    inp.addEventListener('input',()=>{const x=parseFloat(inp.value);if(x>=d.min&&x<=d.max){S[d.k]=x;draw()}});
+  }
+  lab.appendChild(inp); ctl.appendChild(lab);
+});
+
+// ---------- svg helpers ----------
+const PAL = ['#E69F00','#56B4E9','#009E73','#0072B2','#D55E00','#CC79A7','#999999','#000000'];
+const W=1000, H=500, M={l:105,r:24,t:14,b:80};
+const el=(n,a={},h='')=>`<${n} ${Object.entries(a).map(([k,v])=>`${k}="${v}"`).join(' ')}>${h}</${n}>`;
+function scale(d0,d1,r0,r1,log){const f=log?Math.log:(x=>x);const a=f(d0),b=f(d1);return x=>r0+(f(x)-a)/(b-a)*(r1-r0)}
+function axes(xs,ys,xt,yt,xl,yl,xf=String,yf=fmtN){
+  let s='';
+  yt.forEach(t=>{const y=ys(t);s+=el('line',{x1:M.l,x2:W-M.r,y1:y,y2:y,stroke:'var(--grid)'})+el('text',{x:M.l-10,y:y+7,'text-anchor':'end',class:'mut'},yf(t))});
+  xt.forEach(t=>{const x=xs(t);s+=el('text',{x,y:H-M.b+28,'text-anchor':'middle',class:'mut'},xf(t))});
+  s+=el('text',{x:(M.l+W-M.r)/2,y:H-8,'text-anchor':'middle'},xl);
+  s+=el('text',{transform:`translate(28 ${(M.t+H-M.b)/2}) rotate(-90)`,'text-anchor':'middle'},yl);
+  return s;
+}
+const svg=(h,hh=H)=>`<svg viewBox="0 0 ${W} ${hh}" role="img">${h}</svg>`;
+const legend=(id,items)=>document.getElementById(id).innerHTML=items.map(([c,t])=>`<span><i style="background:${c}"></i>${t}</span>`).join('');
+function heatLegend(id,maxTp){
+  document.getElementById(id).innerHTML=
+   `<span style="display:flex;align-items:center;gap:8px">Timepoints <b>1</b><i class="ramp"></i><b>${maxTp}</b> (log scale)</span>`+
+   `<span><i class="sw dash"></i>pass longer than interval (back-to-back)</span>`+
+   `<span><i class="sw grey"></i>not possible (pass or interval longer than total time)</span>`;
+}
+const tip=document.getElementById('tip');
+function bindTips(root){
+  root.querySelectorAll('[data-tip]').forEach(n=>{
+    n.addEventListener('mousemove',e=>{tip.style.display='block';tip.innerHTML=n.dataset.tip;tip.style.left=Math.min(e.clientX+12,innerWidth-270)+'px';tip.style.top=(e.clientY+12)+'px'});
+    n.addEventListener('mouseleave',()=>tip.style.display='none');
+  });
+}
+const base = ()=>({expSum:S.exp*S.channels,move:S.move,zmove:S.zmove,channels:S.channels});
+const imgBytes = ()=>{const side=Math.max(1,Math.floor(S.img/S.bin));return side*side*S.bits/8};
+
+// ---------- charts ----------
+const Z_SPACE=[1,2,5,10,25,50,100], SAMPLES_SPACE=[1,10,100,300,1000,3000,10000,30000,100000];
+const INTERVALS=[1,2,5,10,30,60,120,240,360,720,1440];
+
+function stats(){
+  const samples=S.wells*S.fovs;
+  const r=throughput({...base(),samples,z:S.z4,interval:S.intv*60,total:S.total*3600});
+  const items=[
+    ['Samples (FOVs / pass)',fmtN(samples)],['Time per FOV',fmtT(r.perFov)],['Time per pass',fmtT(r.pass)],
+    ['Timepoints',r.valid?r.tp:'n/a'],['Images',r.valid?fmtN(r.images):'n/a'],['Data',r.valid?fmtB(r.images*imgBytes()):'n/a'],
+    ['Duty cycle',(r.duty*100).toFixed(0)+'%'],
+    ['Drugs on this plate',Math.floor(S.wells/S.reps)]];
+  document.getElementById('stats').innerHTML=items.map(([a,b],i)=>`<div class="stat${!r.valid&&i>2&&i<6?' warn':''}"><span>${a}</span><strong>${b}</strong></div>`).join('')
+   +(r.valid?'':`<div class="stat warn" style="grid-column:1/-1"><span>Interval too short</span><strong>A pass takes ${fmtT(r.pass)} but the interval is ${fmtT(S.intv*60)} (at ${S.z4} z slices). Stats use the “Z slices per FOV” value.</strong></div>`);
+}
+
+function chart1(){
+  const mode=document.getElementById('heatmode').value, iv0=S.intv*60, tot=S.total*3600;
+  const il=iv=>iv>=60?iv/60+' h':iv+' min';
+  const zs=[1,2,5,10,25,50,100];
+  let rows,cols,calc,rowFmt,colFmt,rowTitle,colTitle,label;
+  if(mode==='samples'){ // z slices on y, samples on x
+    rows=zs; cols=[1,10,100,300,1000,3000,10000,30000,100000];
+    calc=(z,sm)=>({samples:sm,z,iv:iv0}); rowFmt=String; colFmt=fmtN; rowTitle='Z slices per FOV'; colTitle='Samples (FOVs per pass)';
+    label=(z,sm)=>`${fmtN(sm)} samples, ${z} z`;
+  }else{ // interval on y, z slices on x
+    rows=[5,15,30,60,90,180,360,720,1440]; cols=zs;
+    calc=(iv,z)=>({samples:S.wells*S.fovs,z,iv:iv*60}); rowFmt=il; colFmt=String; rowTitle='Interval'; colTitle='Z slices per FOV';
+    label=(iv,z)=>`${il(iv)} interval, ${z} z`;
+  }
+  const w=(W-M.l-M.r)/cols.length, h=(H-M.t-M.b)/rows.length;
+  let maxTp=2; const cells=[];
+  rows.forEach((rv,j)=>cols.forEach((cv,i)=>{
+    const p=calc(rv,cv), r=throughput({...base(),samples:p.samples,z:p.z,interval:p.iv,total:tot});
+    const longIv=p.iv>tot, ok=r.pass<=tot&&!longIv, behind=r.pass>p.iv; // a longer interval than the whole acquisition never gives a second timepoint
+    if(ok) maxTp=Math.max(maxTp,r.tp);
+    cells.push({i,j,rv,cv,r,ok,behind,longIv,iv:p.iv,plates:p.samples/Math.max(1,S.wells*S.fovs)});
+  }));
+  let g='';
+  cells.forEach(c=>{
+    const x=M.l+c.i*w,y=H-M.b-(c.j+1)*h;
+    const a=c.ok?0.12+0.88*(Math.log(c.r.tp)/Math.log(maxTp)):1;
+    const fill=c.ok?`color-mix(in srgb,var(--acc) ${(a*100).toFixed(0)}%,var(--bg))`:'var(--bad)';
+    const tipTxt=c.ok?`<b>${label(c.rv,c.cv)}</b><br>${c.r.tp} timepoints${c.behind?' (back-to-back, pass longer than interval)':''}<br>${fmtN(c.r.images)} images, ${fmtB(c.r.images*imgBytes())}<br>pass ${fmtT(c.r.pass)} (${c.plates>=0.01?+c.plates.toPrecision(2):'<0.01'} plates of ${S.wells} wells × ${S.fovs} FOVs)`
+      :`<b>${label(c.rv,c.cv)}</b><br>Not possible: ${c.longIv?`the interval (${fmtT(c.iv)}) is longer than the total time (${fmtT(tot)})`:`one pass (${fmtT(c.r.pass)}) is longer than the total time (${fmtT(tot)})`}`;
+    g+=el('rect',{x:x+1,y:y+1,width:w-2,height:h-2,rx:3,fill,stroke:c.ok&&c.behind?'var(--mut)':'none','stroke-dasharray':'4 3','data-tip':tipTxt.replace(/"/g,'&quot;')});
+    g+=el('text',{x:x+w/2,y:y+h/2+7,'text-anchor':'middle',class:c.ok?'':'mut','pointer-events':'none',style:c.ok&&a>.55?'fill:#fff':''},c.ok?c.r.tp:'–');
+  });
+  cols.forEach((cv,i)=>g+=el('text',{x:M.l+i*w+w/2,y:H-M.b+28,'text-anchor':'middle',class:'mut'},colFmt(cv)));
+  rows.forEach((rv,j)=>g+=el('text',{x:M.l-10,y:H-M.b-j*h-h/2+7,'text-anchor':'end',class:'mut'},rowFmt(rv)));
+  g+=el('text',{x:(M.l+W-M.r)/2,y:H-8,'text-anchor':'middle'},colTitle);
+  g+=el('text',{transform:`translate(28 ${(M.t+H-M.b)/2}) rotate(-90)`,'text-anchor':'middle'},rowTitle);
+  document.getElementById('h1mode').textContent=mode;
+  const e=document.getElementById('c1'); e.innerHTML=svg(g); bindTips(e); heatLegend('l1',maxTp);
+}
+document.getElementById('heatmode').addEventListener('input',()=>chart1());
+
+function chart5(){
+  const DIMS=[['2D',false,false,PAL[3]],['3D',true,false,PAL[0]],['2DT',false,true,PAL[2]],['4D',true,true,PAL[4]]];
+  const P0={C:S.channels,e:S.exp,m:S.move,g:S.zmove,F:S.fovs,z:S.z4,I:S.intv*60,T:S.total*3600,B:S.budget*86400,r:S.reps,W:S.wells,bytes:imgBytes()};
+  // drugs and data (TB) in the scope time budget; continuous, not rounded
+  const res=(d,P)=>{
+    const z=d[1]?P.z:1, perWell=P.F*(P.C*P.e+P.m+z*P.g)/1000, pass=P.W*perWell; // pass = one whole plate
+    const perPlate=Math.floor(P.W/P.r); // drugs on a plate: replicates sit on the same plate
+    let plates,tp=1;
+    const none={drugs:0,data:0,dataPlate:0};
+    if(perPlate<1) return none; // fewer usable wells than replicates
+    if(!d[2]){ if(P.B<pass) return none; plates=P.B/pass; }
+    else{
+      // time series: each plate occupies the scope for the whole acquisition, so a shorter total
+      // time fits more plates in the budget. Drugs per plate = wells on the plate / replicates
+      // a pass longer than the interval stretches the cycle to the pass time (back-to-back imaging)
+      if(P.B<Math.max(P.T,pass)) return none;
+      plates=P.B/Math.max(P.T,pass); tp=Math.max(1,Math.floor((P.T-pass)/Math.max(P.I,pass))+1); // one plate per acquisition, back to back
+    }
+    const plateTB=P.W*P.F*P.C*z*tp*P.bytes/Math.pow(2,40); // one plate, every z plane and timepoint
+    return {drugs:plates*perPlate,data:plates*plateTB,dataPlate:plateTB};
+  };
+  const logs=(lo,hi,n)=>Array.from({length:n},(_,i)=>lo*Math.pow(hi/lo,i/(n-1)));
+  const fx=x=>x>=100?String(Math.round(x)):x>=10?x.toFixed(1).replace(/\.0$/,''):x.toFixed(2).replace(/0+$/,'').replace(/\.$/,'');
+  const fDrugs=n=>Math.round(n).toLocaleString()+' drugs';
+  const fData=t=>fmtB(t*Math.pow(2,40));
+  const tickTB=t=>t>=1?fmtN(t):String(+t.toPrecision(2));
+  const pw=500,ph=340,pm={l:104,r:30,t:10,b:62};
+  const panels=[]; let html='';
+  // generic panel: o = {title,xLabel,yLabel,xFmt,yTick,valFmt,series:[{pts:[{x,y,info}]}],xdom,cur,mode,note}
+  let panelNo=0;
+  function build(o){
+    const letter=String.fromCharCode(65+panelNo++);
+    const pos=o.series.flatMap(s=>s.pts.map(p=>p.y)).filter(v=>v>0);
+    if(!pos.length) return `<div><h3>${letter}. ${o.title}</h3><p class="note">Not possible anywhere in this range${o.mode==='x'&&Math.floor(S.wells/S.reps)<1?': the replicates exceed the '+S.wells+' usable wells on a plate':o.reason?' ('+o.reason+')':''}.</p></div>`;
+    let lo=Math.min(...pos),hi=Math.max(...pos); if(hi/lo<2){lo/=2;hi*=2}
+    const [x0,x1]=o.xdom, xs=scale(x0,x1,pm.l,pw-pm.r,true), ys=scale(lo,hi,ph-pm.b,pm.t,true);
+    let g='';
+    for(let p=Math.ceil(Math.log10(lo));Math.pow(10,p)<=hi;p++){const t=Math.pow(10,p),y=ys(t);g+=el('line',{x1:pm.l,x2:pw-pm.r,y1:y,y2:y,stroke:'var(--grid)'})+el('text',{x:pm.l-8,y:y+7,'text-anchor':'end',class:'mut'},o.yTick(t))}
+    [x0,Math.sqrt(x0*x1),x1].forEach(t=>g+=el('text',{x:xs(t),y:ph-pm.b+24,'text-anchor':'middle',class:'mut'},o.xFmt(t)));
+    g+=el('text',{x:(pm.l+pw-pm.r)/2,y:ph-6,'text-anchor':'middle'},o.xLabel);
+    g+=el('text',{transform:`translate(22 ${(pm.t+ph-pm.b)/2}) rotate(-90)`,'text-anchor':'middle'},o.yLabel);
+    if(o.cur!=null&&o.cur>=x0&&o.cur<=x1) g+=el('line',{x1:xs(o.cur),x2:xs(o.cur),y1:pm.t,y2:ph-pm.b,stroke:'var(--mut)','stroke-dasharray':'4 4'});
+    // shade where any dimension is not possible
+    let missing=[];
+    if(o.mode==='x'){
+      const pts0=o.series[0].pts, n=pts0.length;
+      const bad=i=>o.series.some(sr=>!(sr.pts[i].y>0));
+      for(let i=0;i<n;){ if(!bad(i)){i++;continue} let j=i; while(j+1<n&&bad(j+1))j++;
+        const xa=i===0?pm.l:(xs(pts0[i-1].x)+xs(pts0[i].x))/2, xb=j===n-1?pw-pm.r:(xs(pts0[j].x)+xs(pts0[j+1].x))/2;
+        g+=el('rect',{x:xa,y:pm.t,width:xb-xa,height:ph-pm.t-pm.b,fill:'var(--bad)','fill-opacity':.7});
+        i=j+1; }
+      // describe each dimension's not-possible range
+      const groups={};
+      o.series.forEach((sr,k)=>{
+        const p=sr.pts, idx=p.map((q,i)=>q.y>0?-1:i).filter(i=>i>=0); if(!idx.length) return;
+        const first=idx[0], last=idx[idx.length-1];
+        const lo=first===0, hi=last===p.length-1;
+        let txt= lo&&hi&&idx.length===p.length ? 'not possible anywhere in this range'
+              : lo&&!hi ? `not possible below ${o.xFmt(p[last+1].x)}${o.xUnit?' '+o.xUnit:''}`
+              : hi&&!lo ? `not possible from ${o.xFmt(p[first].x)}${o.xUnit?' '+o.xUnit:''} up`
+              : `not possible between ${o.xFmt(p[first].x)} and ${o.xFmt(p[last].x)}${o.xUnit?' '+o.xUnit:''}`;
+        (groups[txt]=groups[txt]||[]).push(DIMS[k][0]);
+      });
+      missing=Object.entries(groups).map(([t,ns])=>`${ns.join(' and ')} ${t}`);
+    }
+    o.missing=missing;
+    // optional spread band (mean ± SD) drawn under the lines
+    o.series.forEach((sr,k)=>{
+      let up=[],dn=[];const flushB=()=>{if(up.length>1)g+=el('polygon',{points:up.concat(dn.reverse()).join(' '),fill:DIMS[k][3],'fill-opacity':.2,stroke:'none'});up=[];dn=[]};
+      sr.pts.forEach(p=>{if(p.y>0&&p.hi>p.lo){up.push(xs(p.x)+','+ys(p.hi));dn.push(xs(p.x)+','+ys(p.lo))}else flushB()});flushB();
+    });
+    o.series.forEach((sr,k)=>{
+      let seg=[];const flush=()=>{if(new Set(seg).size===1)g+=el('circle',{cx:seg[0].split(',')[0],cy:seg[0].split(',')[1],r:5,fill:DIMS[k][3]});else if(seg.length>1)g+=el('polyline',{points:seg.join(' '),fill:'none',stroke:DIMS[k][3],'stroke-width':k===2?7:k===3?2.5:2.5,'stroke-linecap':'butt','stroke-dasharray':k===3?'9 6':'none'});seg=[]};
+      sr.pts.forEach(p=>{if(p.y>0)seg.push(xs(p.x)+','+ys(p.y));else flush()});flush();
+    });
+    g+='<g class="hov" pointer-events="none"></g>'+el('rect',{class:'hit',x:pm.l,y:pm.t,width:pw-pm.l-pm.r,height:ph-pm.t-pm.b,fill:'transparent'});
+    panels.push({o,xs,ys});
+    const idx=panels.length-1;
+    return `<div><h3>${letter}. ${o.title}</h3>${svg(g,ph).replace('<svg viewBox="0 0 '+W,'<svg data-p="'+idx+'" viewBox="0 0 '+pw)}<p class="note">${[o.note||'',...(o.missing||[]).map(m=>m+(o.reason?' ('+o.reason+')':'')+'.')].filter(Boolean).join(' ')}</p></div>`;
+  }
+  const coincide=series=>{
+    const out=[];
+    for(let a=0;a<4;a++)for(let b=a+1;b<4;b++){
+      const both=series[a].pts.map((p,i)=>[p.y,series[b].pts[i].y]).filter(v=>v[0]>0&&v[1]>0);
+      if(both.length>2&&both.every(v=>Math.abs(Math.log(v[0]/v[1]))<1e-9)) out.push(`${DIMS[a][0]} and ${DIMS[b][0]} coincide`);
+    }
+    return out.length?out.join('. ')+'.':'';
+  };
+  const sweeps=[
+    {k:'T',l:'Acquisition total time',u:'h',f:3600,vals:logs(Math.max(P0.I/3600,1/60),240,90)},
+    {k:'z',l:'Z slices',u:'',f:1,vals:logs(1,100,90)},
+    {k:'B',l:'Scope time budget',u:'days',f:86400,vals:logs(1,100,90)},
+  ];
+  const sweepSeries=(sw,key)=>DIMS.map(d=>({pts:sw.vals.map(x=>({x,y:res(d,{...P0,[sw.k]:x*sw.f})[key]}))}));
+  const lab=sw=>sw.l+(sw.u?' ('+sw.u+')':'');
+  const xd=sw=>[sw.vals[0],sw.vals[sw.vals.length-1]];
+  // panel order (A to F, as in the manuscript figure): drugs vs total time, drugs vs z, data vs z, data vs total time, drugs vs budget, drugs x data
+  const KINDS={drugs:['Drugs screened','Drugs screened',fmtN,fDrugs],dataPlate:['Data per plate','Data per plate (TB)',tickTB,fData]};
+  const ORDER=[['drugs','T'],['drugs','z'],['dataPlate','z'],['dataPlate','T'],['drugs','B']];
+  ORDER.forEach(([key,sk])=>{
+    const [title,yl,yTick,valFmt]=KINDS[key];
+    sweeps.filter(sw=>sw.k===sk).forEach(sw=>{
+      let series=sweepSeries(sw,key);
+      if(key==='dataPlate'){
+        // mean ± SD across acquisition intervals (0.5x to 2x current) and, on the total time sweep, z steps (0.5x to 2x current)
+        const ivs=logs(.5,2,15).map(f=>P0.I*f), zs=sw.k==='T'?[...new Set(logs(.5,2,5).map(f=>Math.max(1,Math.round(P0.z*f))))]:[null];
+        series=DIMS.map(d=>({pts:sw.vals.map(x=>{
+          const vals=[];
+          ivs.forEach(I=>zs.forEach(z=>{const over={...P0,[sw.k]:x*sw.f,I};if(z!=null)over.z=z;const v=res(d,over).dataPlate;if(v>0)vals.push(v)}));
+          if(!vals.length) return {x,y:0};
+          const m=vals.reduce((a,b)=>a+b,0)/vals.length; let sd=Math.sqrt(vals.reduce((a,b)=>a+(b-m)*(b-m),0)/vals.length); if(sd<m*1e-9) sd=0;
+          return {x,y:m,sd,lo:Math.max(m-sd,m*0.05),hi:m+sd};
+        })}));
+      }
+      html+=build({title:`${title}: ${sw.l}`,xLabel:lab(sw),yLabel:yl,xFmt:fx,yTick,valFmt,series,xdom:xd(sw),cur:P0[sw.k]/sw.f,mode:'x',xName:sw.l,xUnit:sw.u,reason:({T:'the acquisition is longer than the scope time budget',z:'one plate pass is longer than the scope time budget',B:'the budget is shorter than one acquisition or plate pass'})[sw.k],note:(key==='dataPlate'?'Line is the mean and the band is ±1 SD across intervals (0.5× to 2× current)'+(sw.k==='T'?' and z steps (0.5× to 2× current)':'')+'. ':'')+coincide(series)});
+    });
+  });
+  // drugs x data: one point per scope time budget, from 1 to 100 days
+  const days=logs(1,100,90);
+  const scat=DIMS.map(d=>({pts:days.map(dd=>{const r=res(d,{...P0,B:dd*86400});return {x:r.data,y:r.drugs,info:`${fx(dd)} days of scope time<br>${fDrugs(r.drugs)}<br>${fData(r.data)}`}})}));
+  const dx=scat.flatMap(s=>s.pts.map(p=>p.x)).filter(v=>v>0);
+  if(dx.length) html+=build({title:'Drugs × data',xLabel:'Data generated (TB)',yLabel:'Drugs screened',xFmt:tickTB,yTick:fmtN,valFmt:fDrugs,series:scat,xdom:[Math.min(...dx),Math.max(...dx)],mode:'nearest',note:'Each point is one scope time budget (1 to 100 days). Further right means more data per drug.'});
+  const c=document.getElementById('c5');c.innerHTML=html;bindTips(c);
+  c.querySelectorAll('svg[data-p]').forEach(svgEl=>{
+    const P=panels[+svgEl.dataset.p], o=P.o, hov=svgEl.querySelector('.hov');
+    const clear=()=>{hov.innerHTML='';tip.style.display='none'};
+    svgEl.addEventListener('mouseleave',clear);
+    svgEl.addEventListener('mousemove',e=>{
+      const r=svgEl.getBoundingClientRect(), vx=(e.clientX-r.left)/r.width*pw, vy=(e.clientY-r.top)/r.height*ph;
+      if(vx<pm.l||vx>pw-pm.r){clear();return}
+      let h='',t='';
+      if(o.mode==='x'){
+        let bi=0,bd=Infinity;
+        o.series[0].pts.forEach((p,i)=>{const d=Math.abs(P.xs(p.x)-vx);if(d<bd){bd=d;bi=i}});
+        const X=P.xs(o.series[0].pts[bi].x);
+        h=el('line',{x1:X,x2:X,y1:pm.t,y2:ph-pm.b,stroke:'var(--fg)','stroke-width':1});
+        t=`<b>${o.xName}: ${fx(o.series[0].pts[bi].x)}${o.xUnit?' '+o.xUnit:''}</b>`;
+        o.series.forEach((sr,k)=>{const y=sr.pts[bi].y;if(y>0)h+=el('circle',{cx:X,cy:P.ys(y),r:5,fill:DIMS[k][3],stroke:'var(--bg)','stroke-width':1.5});
+          t+=`<br><span style="color:${DIMS[k][3]}">●</span> ${DIMS[k][0]}: ${y>0?o.valFmt(y)+(sr.pts[bi].sd>0?' ± '+o.valFmt(sr.pts[bi].sd).replace(' drugs',''):''):'does not fit'}`});
+      }else{
+        let best=null,bd=Infinity;
+        o.series.forEach((sr,k)=>sr.pts.forEach(p=>{if(!(p.y>0&&p.x>0))return;const d=Math.hypot(P.xs(p.x)-vx,P.ys(p.y)-vy);if(d<bd){bd=d;best={p,k}}}));
+        if(!best){clear();return}
+        h=el('circle',{cx:P.xs(best.p.x),cy:P.ys(best.p.y),r:6,fill:DIMS[best.k][3],stroke:'var(--fg)','stroke-width':2});
+        t=`<b><span style="color:${DIMS[best.k][3]}">●</span> ${DIMS[best.k][0]}</b><br>${best.p.info}`;
+      }
+      hov.innerHTML=h;tip.innerHTML=t;
+      tip.style.display='block';tip.style.left=Math.min(e.clientX+14,innerWidth-260)+'px';tip.style.top=(e.clientY+14)+'px';
+    });
+  });
+  legend('l5',DIMS.map(d=>[d[3],d[0]]));
+  document.getElementById('l5').insertAdjacentHTML('beforeend','<span><i style="width:0;height:14px;border-left:2px dashed var(--mut);border-radius:0"></i>current setting</span>');
+}
+
+function draw(){
+  {const [r,c]=PLATES[S.plate],inner=Math.max(0,r-2)*Math.max(0,c-2);
+   document.getElementById('wellinfo').textContent=`${S.wells} of ${r*c} wells usable (${r}×${c})`+(S.excludeEdge&&!inner?'; no interior wells on this plate, so edge wells are kept':'');}
+  document.getElementById('v-intv').textContent=S.intv>=60?(S.intv/60).toFixed(S.intv%60?1:0)+' h':S.intv+' min';
+  ['total','z4','budget'].forEach(k=>document.getElementById('v-'+k).textContent=S[k]+(k==='total'?' h':k==='budget'?' days':''));
+  stats();chart1();chart5();
+}
+draw();
+</script>
 </body>
 </html>
