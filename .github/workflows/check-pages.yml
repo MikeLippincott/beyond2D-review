@@ -1,0 +1,79 @@
+name: Check search space page
+
+# Runs on every pull request that touches the page, so a broken page shows as a failed check before merge.
+# Mark the "build" job as a required status check in the branch protection rules to block merging on a failure.
+on:
+  pull_request:
+    paths:
+      - "index.html"
+      - ".github/workflows/check-pages.yml"
+      - ".github/workflows/publish-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Stage the site
+        # the same file the publish workflow serves, copied into the folder that would be deployed
+        run: |
+          test -f index.html || { echo "::error::index.html is missing from the repository root"; exit 1; }
+          mkdir _site
+          cp index.html _site/
+
+      - name: Check the page has content
+        run: |
+          grep -q "<title>" _site/index.html || { echo "::error::index.html has no <title>"; exit 1; }
+          grep -q "<script>" _site/index.html || { echo "::error::index.html has no script, the page would be empty"; exit 1; }
+          if grep -q 'http-equiv="refresh"' _site/index.html; then
+            echo "::error::index.html is a redirect, not the page"; exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check the page script parses
+        run: |
+          node -e '
+            const fs = require("fs");
+            const html = fs.readFileSync("_site/index.html", "utf8");
+            const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+            if (!scripts.length) { console.error("no script found"); process.exit(1); }
+            scripts.forEach((s, i) => fs.writeFileSync(`_site/script${i}.js`, s));
+          '
+          for f in _site/script*.js; do node --check "$f"; done
+          rm _site/script*.js
+
+      - name: Render the page in a headless browser
+        # catches runtime errors that a syntax check misses, such as a script that throws before drawing the charts
+        run: |
+          npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright
+          cat > "$RUNNER_TEMP/render.js" <<'EOF'
+          const { chromium } = require(process.env.RUNNER_TEMP + "/pw/node_modules/playwright");
+          (async () => {
+            const browser = await chromium.launch();
+            const page = await browser.newPage();
+            const errors = [];
+            page.on("pageerror", e => errors.push(e.message));
+            await page.goto("file://" + process.cwd() + "/_site/index.html");
+            await page.waitForTimeout(1000);
+            const charts = await page.evaluate(() => document.querySelectorAll("svg").length);
+            await browser.close();
+            if (errors.length) { console.error("page errors:\n" + errors.join("\n")); process.exit(1); }
+            if (charts < 2) { console.error("expected the charts to render, found " + charts + " svg"); process.exit(1); }
+            console.log("rendered " + charts + " charts without errors");
+          })();
+          EOF
+          npx --prefix "$RUNNER_TEMP/pw" playwright install --with-deps chromium
+          node "$RUNNER_TEMP/render.js"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site-preview
+          path: _site
