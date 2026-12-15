@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "2.search_space/**"
+      - "index.html"
       - ".github/workflows/publish-pages.yml"
   workflow_dispatch:
 
@@ -26,9 +26,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      # the module folder is the site root, so index.html is served at the base URL
+      # publish only the page: index.html is served at the base URL
+      - name: Stage the site
+        run: |
+          mkdir _site
+          cp index.html _site/
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: 2.search_space
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4
