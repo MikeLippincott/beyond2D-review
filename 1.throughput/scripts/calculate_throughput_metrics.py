@@ -1,10 +1,12 @@
 #!/usr/bin/env python
+# coding: utf-8
 
 # In[ ]:
 
 
 import numpy as np
 import pandas as pd
+
 
 # ## Plot Throughput Concerns
 # https://www.yokogawa.com/us/solutions/products-and-services/life-science/high-content-analysis/cv8000/#Details__Specifications
@@ -595,10 +597,160 @@ capacity_df.groupby(["fovs_per_well", "dimensions"]).agg(
 )
 
 
+# ## Drugs and data screened per dimension
+# Drugs that fit in a scope time budget, and the data they generate, for 2D (XY), 3D (XYZ), 2DT (XYT) and 4D (XYZT). The same calculation as the search space page (`2.search_space`).
+#
+# - A plate is imaged in full (every usable well) and replicates sit on the same plate, so a plate screens `usable wells // replicates` drugs.
+# - 2D and 3D: plates are imaged back to back until the budget runs out, `plates = budget / pass`.
+# - 2DT and 4D: each plate holds the scope for the whole acquisition, `plates = budget / max(total time, pass)`. A pass longer than the interval stretches the cycle to the pass time, which only lowers the timepoints, not the drugs.
+# - Not possible: the budget is shorter than one pass (2D, 3D) or one acquisition (2DT, 4D), or there are fewer usable wells than replicates.
+# - Data per plate is the images of one plate (every z plane and timepoint) times the image size. Its spread is the SD across intervals (0.5x to 2x) and, on the total time sweep, z steps (0.5x to 2x).
+# - Like the rest of this notebook, the time per FOV counts the channel exposures once and adds a z move per z step.
+
 # In[ ]:
 
 
-sweep_df
+# settings of the search space page
+DRUG_PLATE_ROWS, DRUG_PLATE_COLS = 16, 24  # 384-well plate
+EXCLUDE_EDGE_WELLS = True
+REPLICATES = 3  # wells per drug
+DRUG_FOVS_PER_WELL = 16
+DRUG_CHANNELS_EXPOSURE_DICT = {f"channel_{i}": 100 for i in range(1, 6)}  # 5 channels, 100 ms on average
+DRUG_MOTOR_MOVEMENT_TIME = 350  # ms
+DRUG_Z_MOTOR_MOVEMENT_TIME = 30  # ms
+DRUG_INTERVAL = 90  # min
+DRUG_TOTAL_TIME = 24  # hours
+DRUG_Z_STEPS = 5
+DRUG_BUDGET = 30  # days of scope time
+DRUG_IMAGE_BYTES = 2048 * 2048 * 16 // 8  # 2048 x 2048 pixels, 16 bit, no binning
+
+# dimension: (has z, has time)
+DRUG_DIMENSIONS = {"2D": (False, False), "3D": (True, False), "2DT": (False, True), "4D": (True, True)}
+
+
+def usable_wells(rows: int, cols: int, exclude_edge: bool) -> int:
+    """Wells that can be used on a plate, optionally leaving out the outer ring of wells.
+
+    A plate without interior wells (for example 6-well) keeps all of its wells.
+    """
+    inner = max(0, rows - 2) * max(0, cols - 2)
+    return inner if exclude_edge and inner > 0 else rows * cols
+
+
+DRUG_WELLS = usable_wells(DRUG_PLATE_ROWS, DRUG_PLATE_COLS, EXCLUDE_EDGE_WELLS)
+
+
+def drugs_and_data(dimension: str, z_steps: int, interval_s: float, total_time_s: float, budget_s: float) -> dict:
+    """Drugs screened and data generated in a scope time budget for one dimension.
+
+    Parameters
+    ----------
+    dimension : str
+        One of "2D", "3D", "2DT", "4D".
+    z_steps : int
+        Z planes per FOV, used by the dimensions with z.
+    interval_s : float
+        Seconds between timepoints, used by the dimensions with time.
+    total_time_s : float
+        Length of one acquisition in seconds, used by the dimensions with time.
+    budget_s : float
+        Scope time available, in seconds.
+
+    Returns
+    -------
+    dict
+        possible : bool
+            False if the budget is too short or there are fewer usable wells than replicates.
+        drugs : float
+            Drugs screened (plates x drugs per plate), 0 if not possible.
+        data_plate_TB : float
+            Data of one plate, every z plane and timepoint included.
+        data_budget_TB : float
+            Data of all the plates imaged in the budget.
+    """
+    has_z, has_time = DRUG_DIMENSIONS[dimension]
+    z = z_steps if has_z else 1
+    pass_s = calculate_throughput(
+        plates=1,
+        wells=DRUG_WELLS,
+        fovs_per_well=DRUG_FOVS_PER_WELL,
+        channels_exposure_dict=DRUG_CHANNELS_EXPOSURE_DICT,
+        motor_movement_time=DRUG_MOTOR_MOVEMENT_TIME,
+        z_motor_movement_time=DRUG_Z_MOTOR_MOVEMENT_TIME,
+        z_steps=z,
+        timepoints=1,
+    )["time_per_plate"]
+    drugs_per_plate = DRUG_WELLS // REPLICATES
+    not_possible = {"possible": False, "drugs": 0.0, "data_plate_TB": 0.0, "data_budget_TB": 0.0}
+    if drugs_per_plate < 1:
+        return not_possible
+    timepoints = 1
+    if has_time:
+        occupied_s = max(total_time_s, pass_s)
+        if budget_s < occupied_s:
+            return not_possible
+        plates = budget_s / occupied_s
+        timepoints = max(1, int((total_time_s - pass_s) // max(interval_s, pass_s)) + 1)
+    else:
+        if budget_s < pass_s:
+            return not_possible
+        plates = budget_s / pass_s
+    images_per_plate = DRUG_WELLS * DRUG_FOVS_PER_WELL * len(DRUG_CHANNELS_EXPOSURE_DICT) * z * timepoints
+    plate_tb = convert_bytes(calculate_data_volume(DRUG_IMAGE_BYTES, images_per_plate), "B", "TB")
+    return {
+        "possible": True,
+        "drugs": plates * drugs_per_plate,
+        "data_plate_TB": plate_tb,
+        "data_budget_TB": plates * plate_tb,
+    }
 
 
 # In[ ]:
+
+
+base_settings = {
+    "z_steps": DRUG_Z_STEPS,
+    "interval_s": time_conversions(DRUG_INTERVAL, "min", "s"),
+    "total_time_s": time_conversions(DRUG_TOTAL_TIME, "h", "s"),
+    "budget_s": DRUG_BUDGET * 86400,
+}
+
+# one parameter is swept, the others stay at their settings above
+sweeps = {
+    "total_time_h": (np.geomspace(max(DRUG_INTERVAL / 60, 1 / 60), 240, 90), "total_time_s", lambda x: time_conversions(x, "h", "s")),
+    "z_steps": (np.unique(np.round(np.geomspace(1, 100, 90)).astype(int)), "z_steps", lambda x: int(x)),
+    "budget_days": (np.geomspace(1, 100, 90), "budget_s", lambda x: x * 86400),
+}
+interval_factors = np.geomspace(0.5, 2, 15)
+z_factors = np.geomspace(0.5, 2, 5)
+
+rows = []
+for sweep, (values, setting, convert) in sweeps.items():
+    for x in values:
+        settings = {**base_settings, setting: convert(x)}
+        for dimension in DRUG_DIMENSIONS:
+            result = drugs_and_data(dimension, **settings)
+            # spread of the data per plate across intervals (and z steps on the total time sweep)
+            z_grid = (
+                np.unique(np.maximum(1, np.round(settings["z_steps"] * z_factors)).astype(int))
+                if sweep == "total_time_h"
+                else [settings["z_steps"]]
+            )
+            data_plate = [
+                drugs_and_data(dimension, **{**settings, "interval_s": settings["interval_s"] * f, "z_steps": int(z)})["data_plate_TB"]
+                for f in interval_factors
+                for z in z_grid
+            ]
+            data_plate = [v for v in data_plate if v > 0]
+            rows.append({
+                "sweep": sweep,
+                "x": x,
+                "dimensions": dimension,
+                **result,
+                "data_plate_mean_TB": np.mean(data_plate) if data_plate else 0.0,
+                "data_plate_sd_TB": np.std(data_plate) if data_plate else 0.0,
+            })
+
+drugs_data_df = pd.DataFrame(rows)
+drugs_data_df.to_csv(results_dir / "throughput_drugs_data.csv", index=False)
+drugs_data_df.query("sweep == 'budget_days' and x == x.min()")

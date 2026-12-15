@@ -175,6 +175,123 @@ p10 <- ggplot(capacity, aes(budget_days, plates, colour = dimensions, shape = di
 ggsave("../figures/samples_profiled_per_dimension.png", p10, width = 16, height = 14, dpi = 200)
 p10
 
+drug_base_size <- 60  # text size of the drugs and data figure, which is wide so its panels stay about as large as the others
+drug_levels <- c("2D", "3D", "2DT", "4D")
+# Okabe-Ito colours picked for contrast: blue, amber, green, vermilion. The dashed 4D line is drawn over the 2DT line it
+# coincides with, so those two are far apart (green vs vermilion)
+drug_colours <- setNames(palette[c(4, 1, 3, 5)], drug_levels)
+drug_linetypes <- c("2D" = "solid", "3D" = "solid", "2DT" = "solid", "4D" = "22")  # dashed 4D is drawn over the thick 2DT line it coincides with
+drug_linewidths <- c("2D" = 5, "3D" = 5, "2DT" = 5, "4D" = 5)  # every line the same thickness
+drugs_data <- read_csv("../results/throughput_drugs_data.csv", show_col_types = FALSE) %>%
+  mutate(dimensions = factor(dimensions, levels = drug_levels))
+
+# x ranges where at least one dimension is not possible, from the middle of the last
+# possible step to the middle of the first possible step
+not_possible_ranges <- function(df) {
+  steps <- df %>% group_by(x) %>% summarise(bad = any(!possible), .groups = "drop") %>% arrange(x)
+  if (!any(steps$bad)) return(tibble(xmin = numeric(), xmax = numeric()))
+  edges <- c(steps$x[1], sqrt(steps$x[-1] * steps$x[-nrow(steps)]), steps$x[nrow(steps)])
+  runs <- rle(steps$bad)
+  ends <- cumsum(runs$lengths)
+  starts <- ends - runs$lengths + 1
+  tibble(start = starts, end = ends, bad = runs$values) %>%
+    filter(bad) %>%
+    transmute(xmin = edges[start], xmax = edges[end + 1])
+}
+
+line_panel <- function(sweep_name, y_column, y_label, x_label, ribbon = FALSE, x_breaks = waiver(), drop = character()) {
+  df <- filter(drugs_data, sweep == sweep_name)
+  possible <- filter(df, possible, !dimensions %in% drop)  # drop leaves a dimension out of the panel
+  y_aes <- if (ribbon) "data_plate_mean_TB" else y_column
+  p <- ggplot(possible, aes(x, .data[[y_aes]], colour = dimensions, linetype = dimensions, linewidth = dimensions)) +
+    geom_rect(data = not_possible_ranges(df), aes(xmin = xmin, xmax = xmax, ymin = -Inf, ymax = Inf),
+              inherit.aes = FALSE, fill = "grey70", alpha = 0.4)
+  if (ribbon) {
+    p <- p + geom_ribbon(data = filter(possible, data_plate_sd_TB > 0),
+                         aes(x, ymin = pmax(data_plate_mean_TB - data_plate_sd_TB, data_plate_mean_TB * 0.05),
+                             ymax = data_plate_mean_TB + data_plate_sd_TB, fill = dimensions),
+                         alpha = 0.2, colour = NA, inherit.aes = FALSE)
+  }
+  p +
+    geom_line() +
+    scale_x_log10(breaks = x_breaks, labels = label_comma(drop0trailing = TRUE)) +
+    scale_y_log10(labels = label_comma(accuracy = 0.1, drop0trailing = TRUE)) +
+    scale_colour_manual(values = drug_colours, drop = FALSE) +
+    scale_fill_manual(values = drug_colours, guide = "none") +
+    scale_linetype_manual(values = drug_linetypes, drop = FALSE) +
+    scale_linewidth_manual(values = drug_linewidths, drop = FALSE) +
+    labs(x = x_label, y = y_label, colour = "dimensions", linetype = "dimensions", linewidth = "dimensions") +
+    theme_bw(base_size = drug_base_size, base_line_size = drug_base_size / 11)
+}
+
+p11 <- line_panel("total_time_h", "drugs", "drugs screened", "acquisition total time (h)", x_breaks = c(1.5, 3, 6, 12, 24, 72, 240))
+p12 <- line_panel("z_steps", "drugs", "drugs screened", "z steps", x_breaks = c(1, 3, 10, 30, 100))
+# panels E and F show 4D as the only time series dimension (2DT coincides with it in E)
+p13 <- line_panel("budget_days", "drugs", "drugs screened", "scope time budget (days)", x_breaks = c(1, 3, 10, 30, 100), drop = "2DT")
+# panel E: how many days the time series dimensions need to screen as many drugs as 2D and 3D screen in a single day.
+# Drugs grow in proportion to the budget, so the days are the drugs of a day divided by the 2DT (= 4D) drugs per day
+budget <- filter(drugs_data, sweep == "budget_days", possible)
+ts_per_day <- with(filter(budget, dimensions == "2DT", x == max(x)), drugs / x)
+one_day <- budget %>%
+  filter(dimensions %in% c("2D", "3D"), x == min(x)) %>%
+  mutate(days = drugs / ts_per_day, label = paste0(round(days, 1), " days"),
+         vjust = ifelse(dimensions == "2D", -0.8, 1.8), hjust = 0.5)
+p13 <- p13 +
+  geom_hline(data = one_day, aes(yintercept = drugs, colour = dimensions), linetype = "dotted",
+             linewidth = drug_linewidths[[1]], inherit.aes = FALSE, show.legend = FALSE) +
+  geom_point(data = one_day, aes(days, drugs), colour = "black", size = 9, inherit.aes = FALSE)
+p14 <- line_panel("total_time_h", "data_plate_TB", "data per plate (TB)", "acquisition total time (h)", ribbon = TRUE, x_breaks = c(1.5, 3, 6, 12, 24, 72, 240))
+p15 <- line_panel("z_steps", "data_plate_TB", "data per plate (TB)", "z steps", ribbon = TRUE, x_breaks = c(1, 3, 10, 30, 100))
+
+# drugs against data, one point per scope time budget; the dimensions that cannot be done are left out
+p16 <- drugs_data %>%
+  filter(sweep == "budget_days", possible, dimensions != "2DT") %>%
+  ggplot(aes(data_budget_TB, drugs, colour = dimensions, linetype = dimensions, linewidth = dimensions)) +
+  geom_line() +
+  scale_x_log10(labels = label_comma(accuracy = 0.1, drop0trailing = TRUE)) +
+  scale_y_log10(labels = label_comma(accuracy = 0.1, drop0trailing = TRUE)) +
+  scale_colour_manual(values = drug_colours, drop = FALSE) +
+  scale_linetype_manual(values = drug_linetypes, drop = FALSE) +
+  scale_linewidth_manual(values = drug_linewidths, drop = FALSE) +
+  labs(x = "data generated (TB)", y = "drugs screened", colour = "dimensions", linetype = "dimensions", linewidth = "dimensions") +
+  theme_bw(base_size = drug_base_size, base_line_size = drug_base_size / 11)
+# panel F: the drugs 2D and 3D screen in a single day, and the data 4D needs to screen the same number of drugs.
+# Data grow in proportion to drugs, so the data are the drugs times the 4D data per drug. 4D is the only time
+# series dimension shown, to keep the panel readable
+data_per_drug <- budget %>% filter(dimensions == "4D", x == max(x)) %>% with(data_budget_TB / drugs)
+tb_label <- function(x) paste0(ifelse(x >= 10, round(x), signif(x, 2)), " TB")
+own <- budget %>%
+  filter(dimensions %in% c("2D", "3D"), x == min(x)) %>%
+  transmute(dimensions, drugs, data = data_budget_TB, vjust = ifelse(dimensions == "2D", -0.8, 1.8), hjust = -0.2)
+reach_4d <- own %>% mutate(dimensions = factor("4D", levels = drug_levels), data = drugs * data_per_drug, hjust = 1.2)
+own <- mutate(own, dimensions = factor(dimensions, levels = drug_levels))
+reach <- mutate(reach_4d, label = tb_label(data))
+p16 <- p16 +
+  geom_hline(data = own, aes(yintercept = drugs, colour = factor(dimensions, levels = drug_levels)), linetype = "dotted",
+             linewidth = drug_linewidths[[1]], inherit.aes = FALSE, show.legend = FALSE) +
+  geom_point(data = own, aes(data, drugs, colour = dimensions), size = 9, inherit.aes = FALSE, show.legend = FALSE) +
+  geom_point(data = reach, aes(data, drugs, colour = dimensions), size = 9, inherit.aes = FALSE, show.legend = FALSE)
+p11
+
+# A to F: drugs vs total time, drugs vs z steps, data vs z steps, data vs total time, drugs vs budget, drugs x data
+# E and F leave out 2DT, so their legends are hidden and the other panels supply the shared four-entry legend
+# the shared legend comes from panels A to D (all four dimensions): thick, fully opaque keys
+legend_keys <- guides(colour = guide_legend(override.aes = list(linewidth = drug_linewidths[[1]] * 2, alpha = 1)))
+drugs_data_summary <- ((p11 + legend_keys) + (p12 + legend_keys) + (p15 + legend_keys) + (p14 + legend_keys) + (p13 + guides(colour = "none", linetype = "none", linewidth = "none")) +
+                         (p16 + guides(colour = "none", linetype = "none", linewidth = "none"))) +
+  plot_layout(ncol = 3, guides = "collect") +
+  # legend lines are twice as thick as in the panels and fully opaque
+  plot_annotation(tag_levels = "A") &
+  theme(plot.tag = element_text(size = drug_base_size + 8, face = "bold"),
+        legend.position = "bottom",
+        legend.direction = "horizontal",
+        legend.title = element_text(size = drug_base_size + 8),
+        legend.text = element_text(size = drug_base_size + 8),
+        legend.key.size = unit(3, "lines"),
+        legend.key.width = unit(7, "lines"))
+ggsave("../figures/drugs_data_summary.png", drugs_data_summary, width = 40, height = 26, dpi = 300)
+drugs_data_summary
+
 width = 30
 height = 30
 options(repr.plot.width = width, repr.plot.height = height)
